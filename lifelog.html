@@ -297,6 +297,9 @@ function blockDurationHours(block) {
   return diff / 60;
 }
 function taskTimeLabel(t) { return t.time ? (t.endTime ? `${t.time}〜${t.endTime}` : t.time) : ''; }
+function isTaskOnDate(t, ds) { return t.date <= ds && (t.endDate || t.date) >= ds; }
+function isMultiDayTask(t) { return !!t.endDate && t.endDate !== t.date; }
+function taskDateLabel(t) { return isMultiDayTask(t) ? `${t.date.slice(5).replace('-', '/')}〜${t.endDate.slice(5).replace('-', '/')}` : ''; }
 function getWeekStart(dateStr) {
   const d = new Date(dateStr + 'T00:00:00');
   const day = d.getDay();
@@ -652,12 +655,12 @@ function App() {
         </header>
         <nav className="no-print flex gap-0.5 mb-4 bg-white rounded-xl p-1 shadow-sm border border-stone-200 overflow-x-auto">
           <TabButton active={tab === 'home'} onClick={() => setTab('home')} icon={<Home size={14} />}>ホーム</TabButton>
-          <TabButton active={tab === 'calendar'} onClick={() => setTab('calendar')} icon={<CalendarIcon size={14} />}>カレンダー</TabButton>
           <TabButton active={tab === 'diary'} onClick={() => setTab('diary')} icon={<Book size={14} />}>日記</TabButton>
-          <TabButton active={tab === 'study'} onClick={() => setTab('study')} icon={<GraduationCap size={14} />}>勉強</TabButton>
+          <TabButton active={tab === 'calendar'} onClick={() => setTab('calendar')} icon={<CalendarIcon size={14} />}>カレンダー</TabButton>
           <TabButton active={tab === 'tasks'} onClick={() => setTab('tasks')} icon={<CheckSquare size={14} />}>タスク</TabButton>
+          <TabButton active={tab === 'study'} onClick={() => setTab('study')} icon={<GraduationCap size={14} />}>勉強</TabButton>
           <TabButton active={tab === 'memo'} onClick={() => setTab('memo')} icon={<StickyNote size={14} />}>メモ</TabButton>
-          <TabButton active={tab === 'journal'} onClick={() => setTab('journal')} icon={<Book size={14} />}>自省録</TabButton>
+          <TabButton active={tab === 'journal'} onClick={() => setTab('journal')} icon={<Book size={14} />}>反省</TabButton>
           <TabButton active={tab === 'dashboard'} onClick={() => setTab('dashboard')} icon={<BarChart3 size={14} />}>振返</TabButton>
         </nav>
         {stopwatch.startedAt && tab !== 'home' && <RunningIndicator stopwatch={stopwatch} studyRecords={studyRecords} dayPlans={dayPlans} onClick={() => setTab('home')} />}
@@ -880,7 +883,7 @@ function HomeView({ entries, tasks, recurring, recurringDone, dayPlans, stopwatc
   }, []);
   const dayOfWeek = weekdayLabels[new Date(date + 'T00:00:00').getDay()];
   const todayRecurring = recurring.filter(r => isRecurringActiveOn(r, date));
-  const todayOneOff = tasks.filter(t => t.date === date).slice().sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
+  const todayOneOff = tasks.filter(t => isTaskOnDate(t, date)).slice().sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
   const completedRecurring = recurringDone[date] || [];
   const totalTasks = todayRecurring.length + todayOneOff.length;
   const doneTasks = todayRecurring.filter(r => completedRecurring.includes(r.id)).length + todayOneOff.filter(t => t.done).length;
@@ -906,7 +909,7 @@ function HomeView({ entries, tasks, recurring, recurringDone, dayPlans, stopwatc
       <div className="bg-white rounded-xl p-4 shadow-sm border border-stone-200">
         <div className="flex items-center justify-between mb-3"><h3 className="text-sm font-semibold text-stone-700 flex items-center gap-1.5"><CheckSquare size={16} className="text-emerald-600" />今日のタスク</h3>{totalTasks > 0 && <span className="text-xs text-stone-400">{doneTasks} / {totalTasks}</span>}</div>
         {todayRecurring.length > 0 && <div className="mb-3"><div className="text-xs text-stone-400 mb-1.5 flex items-center gap-1"><Repeat size={11} /> 繰り返し</div><div className="space-y-1.5">{todayRecurring.map(r => <TaskRow key={r.id} text={r.text} badge={getRecurringLabel(r.recurrence)} category={r.category} priority={r.priority} done={completedRecurring.includes(r.id)} onToggle={() => toggleRecurring(r.id)} />)}</div></div>}
-        {todayOneOff.length > 0 && <div className="mb-3"><div className="text-xs text-stone-400 mb-1.5">個別タスク</div><div className="space-y-1.5">{todayOneOff.map(t => <TaskRow key={t.id} text={t.text} priority={t.priority} time={taskTimeLabel(t)} tag={t.category} done={t.done} onToggle={() => toggleOneOff(t.id)} />)}</div></div>}
+        {todayOneOff.length > 0 && <div className="mb-3"><div className="text-xs text-stone-400 mb-1.5">個別タスク</div><div className="space-y-1.5">{todayOneOff.map(t => <TaskRow key={t.id} text={t.text} priority={t.priority} time={taskTimeLabel(t)} badge={isMultiDayTask(t) ? '📅 ' + taskDateLabel(t) : ''} tag={t.category} done={t.done} onToggle={() => toggleOneOff(t.id)} />)}</div></div>}
         {totalTasks === 0 && <div className="text-xs text-stone-400 text-center py-3">今日のタスクはまだありません</div>}
         <div className="flex gap-2 mt-3"><input type="text" value={newTaskText} onChange={(e) => setNewTaskText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addOneOffTask()} placeholder="今日のタスクを追加..." className="flex-1 px-3 py-2 border border-stone-300 rounded-lg text-sm" /><select value={newTaskPriority} onChange={(e) => setNewTaskPriority(e.target.value)} className="px-2 py-2 border border-stone-300 rounded-lg text-sm"><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select><button onClick={addOneOffTask} className="px-3 py-2 bg-emerald-600 text-white rounded-lg"><Plus size={16} /></button></div>
         <button onClick={() => onNavigate('tasks')} className="text-xs text-stone-500 mt-3 flex items-center gap-1"><Repeat size={12} /> タスクをすべて管理 →</button>
@@ -2194,8 +2197,8 @@ function OneOffSection({ tasks, onChange }) {
   const update = (u) => { onChange(tasks.map(t => t.id === u.id ? u : t)); setEditing(null); };
   const today = todayStr();
   let displayed = tasks;
-  if (filterDate === 'today') displayed = tasks.filter(t => t.date === today);
-  else if (filterDate === 'upcoming') displayed = tasks.filter(t => t.date >= today);
+  if (filterDate === 'today') displayed = tasks.filter(t => isTaskOnDate(t, today));
+  else if (filterDate === 'upcoming') displayed = tasks.filter(t => (t.endDate || t.date) >= today);
   const grouped = {}; for (const t of displayed) { if (!grouped[t.date]) grouped[t.date] = []; grouped[t.date].push(t); }
   const sortedDates = Object.keys(grouped).sort();
   const order = { high: 0, medium: 1, low: 2 };
@@ -2216,7 +2219,7 @@ function OneOffSection({ tasks, onChange }) {
       </div>
       <div className="space-y-3">
         {sortedDates.length === 0 && <div className="bg-white rounded-xl p-6 text-center text-stone-400 text-sm border border-stone-200">タスクはまだありません</div>}
-        {sortedDates.map(d => <div key={d}><div className="text-xs text-stone-500 font-medium mb-1.5 px-1">{dateLabel(d)}</div><div className="space-y-1.5">{grouped[d].map(task => editing === task.id ? <TaskForm key={task.id} task={task} categories={categories} onSave={update} onCancel={() => setEditing(null)} /> : <div key={task.id} className={`bg-white rounded-xl shadow-sm border border-stone-200 overflow-hidden ${task.done ? 'opacity-60' : ''}`}><div className="p-3 flex items-center gap-2"><button onClick={() => toggle(task.id)} className={`w-5 h-5 rounded-md border-2 flex items-center justify-center flex-shrink-0 ${task.done ? 'bg-emerald-600 border-emerald-600' : 'border-stone-300'}`}>{task.done && <Check size={12} className="text-white" />}</button>{task.time && <span className="text-xs text-stone-500 font-mono flex-shrink-0">{taskTimeLabel(task)}</span>}<span className={`flex-1 text-sm ${task.done ? 'line-through text-stone-400' : 'text-stone-800'}`}>{task.text}</span>{task.category && <span className={`text-xs px-2 py-0.5 rounded-full flex-shrink-0 ${tagColor(task.category)}`}>{task.category}</span>}<span className={`text-xs px-2 py-0.5 rounded-full ${priorityColors[task.priority]}`}>{priorityLabels[task.priority]}</span><button onClick={() => toggleNote(task.id)} className={`flex-shrink-0 ${task.note ? 'text-emerald-600' : 'text-stone-300 hover:text-stone-500'}`}>📝</button><button onClick={() => setEditing(task.id)} className="text-stone-400 hover:text-emerald-600"><Edit2 size={14} /></button><button onClick={() => del(task.id)} className="text-stone-400 hover:text-red-500"><Trash2 size={14} /></button></div>{expandedNotes[task.id] && <div className="px-3 pb-3 pt-0"><textarea value={task.note || ''} onChange={(e) => updateNote(task.id, e.target.value)} placeholder="詳細メモ..." rows={3} className="w-full p-2 border border-stone-300 rounded text-sm resize-y bg-stone-50 focus:bg-white focus:border-emerald-500 focus:outline-none" /></div>}</div>)}</div></div>)}
+        {sortedDates.map(d => <div key={d}><div className="text-xs text-stone-500 font-medium mb-1.5 px-1">{dateLabel(d)}</div><div className="space-y-1.5">{grouped[d].map(task => editing === task.id ? <TaskForm key={task.id} task={task} categories={categories} onSave={update} onCancel={() => setEditing(null)} /> : <div key={task.id} className={`bg-white rounded-xl shadow-sm border border-stone-200 overflow-hidden ${task.done ? 'opacity-60' : ''}`}><div className="p-3 flex items-center gap-2"><button onClick={() => toggle(task.id)} className={`w-5 h-5 rounded-md border-2 flex items-center justify-center flex-shrink-0 ${task.done ? 'bg-emerald-600 border-emerald-600' : 'border-stone-300'}`}>{task.done && <Check size={12} className="text-white" />}</button>{task.time && <span className="text-xs text-stone-500 font-mono flex-shrink-0">{taskTimeLabel(task)}</span>}{isMultiDayTask(task) && <span className="text-xs px-1.5 py-0.5 rounded bg-stone-200 text-stone-600 flex-shrink-0">📅 {taskDateLabel(task)}</span>}<span className={`flex-1 text-sm ${task.done ? 'line-through text-stone-400' : 'text-stone-800'}`}>{task.text}</span>{task.category && <span className={`text-xs px-2 py-0.5 rounded-full flex-shrink-0 ${tagColor(task.category)}`}>{task.category}</span>}<span className={`text-xs px-2 py-0.5 rounded-full ${priorityColors[task.priority]}`}>{priorityLabels[task.priority]}</span><button onClick={() => toggleNote(task.id)} className={`flex-shrink-0 ${task.note ? 'text-emerald-600' : 'text-stone-300 hover:text-stone-500'}`}>📝</button><button onClick={() => setEditing(task.id)} className="text-stone-400 hover:text-emerald-600"><Edit2 size={14} /></button><button onClick={() => del(task.id)} className="text-stone-400 hover:text-red-500"><Trash2 size={14} /></button></div>{expandedNotes[task.id] && <div className="px-3 pb-3 pt-0"><textarea value={task.note || ''} onChange={(e) => updateNote(task.id, e.target.value)} placeholder="詳細メモ..." rows={3} className="w-full p-2 border border-stone-300 rounded text-sm resize-y bg-stone-50 focus:bg-white focus:border-emerald-500 focus:outline-none" /></div>}</div>)}</div></div>)}
       </div>
     </div>
   );
@@ -2225,27 +2228,34 @@ function OneOffSection({ tasks, onChange }) {
 function TaskForm({ task, categories, onSave, onCancel }) {
   const [text, setText] = useState(task.text || '');
   const [date, setDate] = useState(task.date || todayStr());
+  const [endDate, setEndDate] = useState(task.endDate || '');
   const [time, setTime] = useState(task.time || '');
   const [endTime, setEndTime] = useState(task.endTime || '');
   const [priority, setPriority] = useState(task.priority || 'medium');
   const [category, setCategory] = useState(task.category || '');
   const [note, setNote] = useState(task.note || '');
+  const isMultiDay = !!endDate && endDate > date;
   const save = () => {
     if (!text.trim()) return;
-    onSave({ ...task, id: task.id || 'task_' + Date.now(), text: text.trim(), date, time, endTime: time ? endTime : '', priority, category: category.trim(), note, done: task.done || false });
+    onSave({ ...task, id: task.id || 'task_' + Date.now(), text: text.trim(), date, endDate: isMultiDay ? endDate : '', time: isMultiDay ? '' : time, endTime: isMultiDay || !time ? '' : endTime, priority, category: category.trim(), note, done: task.done || false });
   };
   return (
     <div className="bg-amber-50 rounded-xl p-3 border border-amber-200 space-y-2">
       <input type="text" value={text} onChange={(e) => setText(e.target.value)} autoFocus placeholder="タスク・予定のタイトル" className="w-full px-2 py-1.5 border border-stone-300 rounded text-sm bg-white" />
-      <div className="flex gap-2">
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="flex-1 px-2 py-1.5 border border-stone-300 rounded text-sm bg-white" />
-        <select value={priority} onChange={(e) => setPriority(e.target.value)} className="px-2 py-1.5 border border-stone-300 rounded text-sm bg-white"><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select>
+      <div className="grid grid-cols-2 gap-2">
+        <div><label className="text-xs text-stone-500 block mb-1">開始日</label><input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-full px-2 py-1.5 border border-stone-300 rounded text-sm bg-white" /></div>
+        <div><label className="text-xs text-stone-500 block mb-1">終了日（複数日の場合）</label><input type="date" value={endDate} min={date} onChange={(e) => setEndDate(e.target.value)} className="w-full px-2 py-1.5 border border-stone-300 rounded text-sm bg-white" /></div>
       </div>
-      <div className="flex items-center gap-2">
-        <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="flex-1 px-2 py-1.5 border border-stone-300 rounded text-sm bg-white" />
-        <span className="text-stone-400 text-sm">〜</span>
-        <input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} disabled={!time} className="flex-1 px-2 py-1.5 border border-stone-300 rounded text-sm bg-white disabled:bg-stone-100 disabled:text-stone-400" />
-      </div>
+      <select value={priority} onChange={(e) => setPriority(e.target.value)} className="w-full px-2 py-1.5 border border-stone-300 rounded text-sm bg-white"><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select>
+      {isMultiDay ? (
+        <div className="text-xs px-2 py-1.5 bg-amber-100 text-amber-700 rounded">📅 複数日の予定として登録します（時刻指定なし）</div>
+      ) : (
+        <div className="flex items-center gap-2">
+          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="flex-1 px-2 py-1.5 border border-stone-300 rounded text-sm bg-white" />
+          <span className="text-stone-400 text-sm">〜</span>
+          <input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} disabled={!time} className="flex-1 px-2 py-1.5 border border-stone-300 rounded text-sm bg-white disabled:bg-stone-100 disabled:text-stone-400" />
+        </div>
+      )}
       <input type="text" list="task-category-options" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="カテゴリ（例: 就活）任意" className="w-full px-2 py-1.5 border border-stone-300 rounded text-sm bg-white" />
       <datalist id="task-category-options">{(categories || []).map(c => <option key={c} value={c} />)}</datalist>
       <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="詳細メモ..." rows={3} className="w-full p-2 border border-stone-300 rounded text-sm resize-y bg-white" />
@@ -2444,14 +2454,14 @@ function CalendarView({ entries, tasks, dayPlans, onTasksChange, onSelectDate, o
   const dayInfo = (d) => {
     const ds = `${cursor.year}-${String(cursor.month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     const entry = entries[ds];
-    const dayTasks = tasks.filter(t => t.date === ds).sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
+    const dayTasks = tasks.filter(t => isTaskOnDate(t, ds)).sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
     const plan = getDayPlan(dayPlans, ds);
     const total = dayTasks.length + plan.blocks.length + plan.overalls.length;
     const done = dayTasks.filter(t => t.done).length + plan.blocks.filter(b => b.done).length + plan.overalls.filter(o => o.done).length;
     return { ds, entry, total, done, dayTasks };
   };
 
-  const selectedTasks = tasks.filter(t => t.date === selectedDay).sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
+  const selectedTasks = tasks.filter(t => isTaskOnDate(t, selectedDay)).sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'));
   const allCategories = Array.from(new Set(tasks.map(t => t.category).filter(Boolean)));
   const addTask = (t) => onTasksChange([...tasks, t]);
   const updateTask = (t) => onTasksChange(tasks.map(x => x.id === t.id ? t : x));
@@ -2487,7 +2497,7 @@ function CalendarView({ entries, tasks, dayPlans, onTasksChange, onSelectDate, o
                   <span className="text-xs leading-none">{entry ? moodEmojis[entry.mood - 1] : ''}</span>
                 </div>
                 <div className="flex-1 space-y-0.5 overflow-hidden">
-                  {dayTasks.slice(0, 2).map(t => <div key={t.id} className={`truncate text-[9px] leading-tight px-1 rounded ${tagColor(t.category)} ${t.done ? 'line-through opacity-60' : ''}`}>{t.time ? taskTimeLabel(t) + ' ' : ''}{t.text}</div>)}
+                  {dayTasks.slice(0, 2).map(t => <div key={t.id} className={`truncate text-[9px] leading-tight px-1 rounded ${tagColor(t.category)} ${t.done ? 'line-through opacity-60' : ''}`}>{t.time ? taskTimeLabel(t) + ' ' : isMultiDayTask(t) ? '📅 ' : ''}{t.text}</div>)}
                   {dayTasks.length > 2 && <div className="text-[9px] text-stone-400 px-1">+{dayTasks.length - 2}件</div>}
                 </div>
                 <span className={`self-center inline-block w-1.5 h-1.5 rounded-full ${total === 0 ? 'bg-transparent' : done === total ? 'bg-emerald-500' : done > 0 ? 'bg-amber-400' : 'bg-stone-300'}`} />
@@ -2541,6 +2551,7 @@ function DayDetailPanel({ date, tasks, categories, onAdd, onUpdate, onDelete, on
           : <div key={t.id} className={`flex items-center gap-2 p-2 rounded-lg border border-stone-200 ${t.done ? 'opacity-60' : ''}`}>
               <button onClick={() => onToggleDone(t.id)} className={`w-5 h-5 rounded-md border-2 flex items-center justify-center flex-shrink-0 ${t.done ? 'bg-emerald-600 border-emerald-600' : 'border-stone-300'}`}>{t.done && <Check size={12} className="text-white" />}</button>
               {t.time && <span className="text-xs text-stone-500 font-mono flex-shrink-0">{taskTimeLabel(t)}</span>}
+              {isMultiDayTask(t) && <span className="text-xs px-1.5 py-0.5 rounded bg-stone-200 text-stone-600 flex-shrink-0">📅 {taskDateLabel(t)}</span>}
               <span className={`flex-1 text-sm min-w-0 truncate ${t.done ? 'line-through text-stone-400' : 'text-stone-800'}`}>{t.text}</span>
               {t.category && <span className={`text-xs px-2 py-0.5 rounded-full flex-shrink-0 ${tagColor(t.category)}`}>{t.category}</span>}
               <span className={`text-xs px-2 py-0.5 rounded-full flex-shrink-0 ${priorityColors[t.priority]}`}>{priorityLabels[t.priority]}</span>
